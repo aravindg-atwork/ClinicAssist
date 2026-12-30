@@ -161,7 +161,7 @@ export const setStatus = (db: DB, id: string, status: VisitStatusX): Out<Visit> 
 };
 type VisitStatusX = Visit['status'];
 export const saveVisit = (db: DB, v: Visit): Out<Visit> => {
-  if (v.treatments.length + v.fee > 0 && visitTotal(v) < paidOf(v)) return { db, error: `${inr(paidOf(v))} is already paid, so the bill can’t go below that` };
+  if (visitTotal(v) < paidOf(v)) return { db, error: `${inr(paidOf(v))} is already paid, so the bill can’t go below that` };
   return { db: { ...db, visits: put(db.visits, v) }, value: v };
 };
 export const collect = (db: DB, id: string, amount: number, mode: PayMode, discount: number, by: Staff): Out<Visit> => {
