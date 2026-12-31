@@ -1,0 +1,103 @@
+# ClinicAssist as a SaaS: server plan
+
+Draft for review. The database half is in [schema.sql](schema.sql), and [schema.test.sql](schema.test.sql) proves its main promises.
+
+## Decisions
+
+| Decision | Choice |
+| --- | --- |
+| One login, several clinics | Yes. A person picks a clinic after signing in |
+| One clinic, several branches | Yes in the database from day one. Screens come later |
+| Patients across branches | Shared inside one clinic, never between clinics |
+| Token numbers | Per branch, per day |
+| Who has the final say | The server. The phone repeats the rules only to give quick answers |
+
+## Stack
+
+| Part | Choice | Note |
+| --- | --- | --- |
+| API | .NET 10, ASP.NET Core, C# | Long-term support until November 2028 |
+| Database access | EF Core 10 with Npgsql 10 | Version 11 is newer, but we stay on the one that matches .NET 10 |
+| Database | PostgreSQL 18 | |
+| Phone app | React Native, Expo, TypeScript | The app we have |
+| Web app | React, TypeScript, Vite | Front desk on a computer, clinic settings, and our own admin panel |
+| Web data and pages | TanStack Query, React Router | |
+| Code checks | ESLint and Prettier, `dotnet format` | |
+| Containers | Docker for the web app, API and local database | In production, use a managed Postgres, not a container |
+
+### What the list was missing
+
+| Need | Choice | When |
+| --- | --- | --- |
+| Offline storage on the phone | SQLite (`expo-sqlite`) in place of the single file | Step 4 |
+| Typed client for web and phone | Generated from the API's OpenAPI description | Step 1 |
+| Live queue | SignalR | Step 2 |
+| Background jobs (reminders, renewals) | Hangfire, stored in Postgres | Step 2 |
+| Alerts on other phones | Expo push notifications | Step 2 |
+| Email (sign-up, reset codes) | One provider, behind an interface so it can be swapped | Step 1 |
+| Photos | Private S3-compatible storage, opened by short-lived links | Step 3 |
+| Payments for plans | Razorpay subscriptions | Step 5 |
+| Tests | xUnit against a real Postgres, Vitest, and Playwright | Step 1 |
+| Automatic checks | GitHub Actions on every push | Step 1 |
+| Errors and logs | OpenTelemetry and an error tracker, with patient details removed | Step 1 |
+| Secrets | The host's secret store, never in the repository | Step 1 |
+| HTTPS | Caddy or the host's load balancer | Step 1 |
+
+Redis, Kubernetes and microservices are left out on purpose. They add upkeep, and nothing here needs them yet.
+
+## Repository
+
+```
+apps/mobile      the current app, moved
+apps/web         React and Vite
+packages/client  API client, generated
+api/             ASP.NET Core
+docs/design/     this plan
+```
+
+The API is one application, split into modules: Accounts, Clinics, Patients, Visits, Billing, Products, Files, Sync, Subscriptions. A module uses another through its public interface, not its tables.
+
+## How the main risks are handled
+
+**One clinic seeing another's data.** There are three layers: the API checks membership and permission, EF Core filters every query, and Postgres row-level security refuses rows from other clinics. Foreign keys include the clinic too, so a visit can't point at another clinic's patient. The API's database user can't switch these rules off.
+
+**Money.** Amounts are exact decimals. Payments are never edited or deleted. A mistake gets a second, negative entry that names the first one and gives a reason. The API locks the bill while taking a payment, so two people can't collect the same balance.
+
+**Two people pressing at once.** Tokens and receipt numbers come from one counter row in the database. Twenty sessions asking together got twenty different numbers in the test.
+
+**No internet.**
+
+1. The phone writes to SQLite first and puts the change in an outbox.
+2. Every record gets its ID on the phone, and every request has its own ID, so sending it twice does no harm.
+3. A token made offline uses that phone's own series, such as `B-3`. It never changes later, so what the patient was told stays true. Receipts work the same way.
+4. When two people edit the same patient, the later save is told that it is out of date and shows both versions. Payments and stock only ever add rows, so they can't clash.
+5. Phones ask "what changed since last time" and get only complete changes.
+
+**Sign-in.**
+
+- Email and password, with a code by email for resets. Access lasts 15 minutes and renews from the device. A lost phone can be signed out from another.
+- PINs stay, for switching people quickly on a shared phone that is already signed in.
+- Two-step sign-in is required for our own admin panel.
+
+**Patient privacy.** Consent is recorded with a time. Viewing and changing patient records is logged. A clinic can export its data. How long records must be kept, and what may be deleted, needs a lawyer's check against the DPDP Act and medical record rules before launch.
+
+**Losing data.** Point-in-time recovery plus daily copies in a second location. A restore is rehearsed every month, because an untested backup is only a hope.
+
+## Build order
+
+| Step | What works at the end |
+| --- | --- |
+| 1. Foundation | Repository moved, Docker, automatic checks, sign-up, sign-in, clinics, branches, staff and roles |
+| 2. Patients and queue | The doctor and front desk share a live queue on two phones, with alerts |
+| 3. Money and stock | Bills, payments, receipts, products, sales, reports and photos on the server |
+| 4. Offline and moving in | Full offline use, and existing phone data copied to the server |
+| 5. Selling it | Plans, trials, Razorpay, the admin panel, and store releases |
+
+The current app keeps working on the phone until step 4 moves its data.
+
+## Still to decide
+
+1. **Offline receipt series.** Ask your accountant whether a separate series for each phone is fine for your GST filing.
+2. **Hosting.** Any provider with a Mumbai region and managed Postgres 18 will do.
+3. **Plans.** What is charged for: branches, staff or doctors?
+4. **WhatsApp.** Staff press send today. Sending automatically needs the paid WhatsApp Business API.
