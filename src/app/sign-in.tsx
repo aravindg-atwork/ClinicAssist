@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { roleOf } from '../lib/logic';
 import { useStore } from '../lib/store';
-import { Btn, Card, confirm, Field, Row, Screen, Token, Txt } from '../lib/ui';
+import { Avatar, Btn, Card, confirm, Field, Row, Screen, Txt } from '../lib/ui';
 
 export default function SignIn() {
   const { db, signIn, erase } = useStore(); const people = db.staff.filter(s => s.active);
@@ -18,8 +18,8 @@ export default function SignIn() {
   const p = people.find(x => x.id === who);
   return (
     <Screen title={db.settings.clinicName} back={false}>
-      {!p ? <><Txt v="sub">Who’s signing in?</Txt><Card pad={false}>{people.map((s, i) => <Row key={s.id} last={i === people.length - 1} left={<Token n={s.name.replace(/^dr\.?\s*/i, '')[0]?.toUpperCase()} size={40} />} title={s.name} sub={roleOf(db, s)?.name} onPress={() => { setWho(s.id); setErr(''); }} />)}</Card></>
-        : <><Card pad={false}><Row last left={<Token n={p.name.replace(/^dr\.?\s*/i, '')[0]?.toUpperCase()} size={40} />} title={p.name} sub={roleOf(db, p)?.name} right={people.length > 1 ? <Btn small kind="line" label="Change" onPress={() => { setWho(''); setPin(''); }} /> : <></>} /></Card>
+      {!p ? <><Txt v="sub">Who’s signing in?</Txt><Card pad={false}>{people.map((s, i) => <Row key={s.id} last={i === people.length - 1} left={<Avatar who={s} size={40} />} title={s.name} sub={roleOf(db, s)?.name} onPress={() => { setWho(s.id); setErr(''); }} />)}</Card></>
+        : <><Card pad={false}><Row last left={<Avatar who={p} size={40} />} title={p.name} sub={roleOf(db, p)?.name} right={people.length > 1 ? <Btn small kind="line" label="Change" onPress={() => { setWho(''); setPin(''); }} /> : <></>} /></Card>
           <Field label="PIN" value={pin} onChangeText={v => { setPin(v); setErr(''); }} error={err} keyboardType="number-pad" secureTextEntry autoFocus maxLength={6} onSubmitEditing={go} />
           <Btn label="Sign in" onPress={go} busy={busy} disabled={pin.length < 4} /></>}
       <Txt v="small" style={{ marginTop: 12 }}>Forgot your PIN? An admin can set a new one under More, Staff. If no admin can sign in, the only way back in is to erase this phone’s clinic data.</Txt>

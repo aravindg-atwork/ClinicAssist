@@ -45,10 +45,10 @@ export const within = (day: string, [a, b]: [string, string]) => day >= a && day
 
 // ---- permissions ----
 export const PERMS: { group: string; items: [string, string][] }[] = [
-  { group: 'Patients', items: [['patients.view', 'See patients'], ['patients.add', 'Add patients'], ['patients.edit', 'Change patient details'], ['patients.delete', 'Delete patients'], ['patients.history', 'See past visits']] },
+  { group: 'Patients', items: [['patients.view', 'See patients'], ['patients.add', 'Add patients'], ['patients.edit', 'Change patient details'], ['patients.delete', 'Delete patients'], ['patients.history', 'See past visits'], ['photos.view', 'See bill photos'], ['photos.add', 'Add bill photos']] },
   { group: 'Queue', items: [['queue.view', 'See the queue'], ['queue.change', 'Call, move or cancel tokens']] },
   { group: 'Consultation', items: [['consult.write', 'Consult and write prescriptions'], ['follow.view', 'See follow-ups'], ['follow.change', 'Set or move follow-ups']] },
-  { group: 'Money', items: [['pay.view', 'See bills and receipts'], ['pay.collect', 'Collect payments'], ['pay.discount', 'Give discounts'], ['pay.today', "See today's collection"], ['reports.view', 'See reports']] },
+  { group: 'Money', items: [['pay.view', 'See bills and receipts'], ['pay.collect', 'Collect payments'], ['pay.discount', 'Give discounts'], ['pay.edit', 'Change a bill after payment'], ['pay.today', "See today's collection"], ['reports.view', 'See reports']] },
   { group: 'Products', items: [['stock.view', 'See products and stock'], ['stock.edit', 'Add products and restock'], ['sales.view', 'See product sales'], ['sales.create', 'Sell products']] },
   { group: 'Clinic', items: [['staff.view', 'See staff'], ['staff.edit', 'Add and change staff'], ['roles.edit', 'Change roles'], ['clinic.edit', 'Change clinic details and settings'], ['fees.edit', 'Change fees and treatments']] },
 ];
@@ -67,8 +67,8 @@ export const emptyDB = (): DB => ({
   v: 1, ready: false,
   settings: {
     clinicName: '', clinicType: 'Naturopathy', address: '', phone: '', email: '', regNo: '', openDays: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '20:00',
-    idPrefix: 'CA', receiptPrefix: '', theme: 'system', waitMins: 10, defaultFee: 300, returningOn: false, returningFee: 0, feeUpfront: false,
-    treatmentMode: false, treatmentPlusFee: true, alerts: { queue: true, ready: true, done: true, payment: true, vibrate: true },
+    idPrefix: 'CA', receiptPrefix: '', theme: 'system', waitMins: 10, autoCall: true, defaultFee: 300, returningOn: false, returningFee: 0, feeUpfront: false,
+    treatmentMode: false, treatmentPlusFee: true, alerts: { queue: true, ready: true, done: true, payment: true, vibrate: true, sound: true, phone: false },
     wa: { ...DEFAULT_WA }, pdf: { color: '#0F766E', showHeader: true, showDoctor: true, footer: 'Thank you for your visit. Please keep this receipt.' },
     sheetTemplate: 'naturopathy', sheetOff: [],
   },
@@ -76,7 +76,7 @@ export const emptyDB = (): DB => ({
   roles: [
     { id: 'admin', name: 'Admin', note: 'Runs the clinic. Can do everything.', perms: [...ALL_PERMS], locked: true },
     { id: 'doctor', name: 'Doctor', note: 'Sees patients and writes prescriptions', perms: ['patients.view', 'patients.add', 'patients.edit', 'patients.history', 'queue.view', 'queue.change', 'consult.write', 'follow.view', 'follow.change', 'pay.view'] },
-    { id: 'reception', name: 'Receptionist', note: 'Front desk, queue and payments', perms: ['patients.view', 'patients.add', 'patients.edit', 'queue.view', 'queue.change', 'follow.view', 'follow.change', 'pay.view', 'pay.collect', 'pay.discount', 'pay.today', 'stock.view', 'sales.view', 'sales.create'] },
+    { id: 'reception', name: 'Receptionist', note: 'Front desk, queue and payments', perms: ['patients.view', 'patients.add', 'patients.edit', 'queue.view', 'queue.change', 'follow.view', 'follow.change', 'pay.view', 'pay.collect', 'pay.discount', 'pay.today', 'photos.view', 'photos.add', 'stock.view', 'sales.view', 'sales.create'] },
   ],
   seq: { patient: 0, receipt: 0, sale: 0 },
 });
@@ -120,6 +120,8 @@ export const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/
 // ---- actions: each takes the data and returns the new data; `error` means nothing changed ----
 export type Out<T = unknown> = { db: DB; error?: string; value?: T };
 const put = <T extends { id: string }>(list: T[], item: T) => list.some(x => x.id === item.id) ? list.map(x => x.id === item.id ? item : x) : [...list, item];
+/** Settings saved by an older version get the newer switches at their usual values. */
+export const withDefaults = (d: DB): DB => { const b = emptyDB(); return { ...b, ...d, settings: { ...b.settings, ...d.settings, alerts: { ...b.settings.alerts, ...d.settings?.alerts } } }; };
 const alert = (db: DB, kind: Notice['kind'], title: string, body: string, visitId?: string): DB =>
   db.settings.alerts[kind] ? { ...db, notices: [{ id: uid(), kind, title, body, visitId, at: new Date().toISOString(), read: false }, ...db.notices].slice(0, 200) } : db;
 
@@ -139,10 +141,13 @@ export const checkIn = (db: DB, patientId: string, doctorId: string, complaint =
   if (open) return { db, error: `${p.name} is already in today’s queue with token ${open.token}` };
   const isNew = !db.visits.some(v => v.patientId === patientId && v.status !== 'cancelled');
   const token = db.visits.filter(v => v.day === day).reduce((m, v) => Math.max(m, v.token), 0) + 1;
-  const visit: Visit = { id: uid(), patientId, doctorId, day, token, status: 'waiting', isNew, complaint, diagnosis: '', advice: '', rx: [], treatments: [], fee: feeFor(db.settings, doc, isNew), discount: 0, payments: [], createdAt: now.toISOString() };
+  const fee = feeFor(db.settings, doc, isNew);
+  // With nobody ahead, the patient goes straight to the doctor, unless they still have to pay at the desk.
+  const straight = db.settings.autoCall && !(db.settings.feeUpfront && fee > 0) && aheadOf(db, doctorId, day) === 0;
+  const visit: Visit = { id: uid(), patientId, doctorId, day, token, status: straight ? 'consult' : 'waiting', startedAt: straight ? now.toISOString() : undefined, isNew, complaint, diagnosis: '', advice: '', rx: [], treatments: [], fee, discount: 0, payments: [], createdAt: now.toISOString() };
   // Coming in settles any follow-up that was due by today.
   const visits = db.visits.map(v => v.patientId === patientId && v.followUp && v.followUp <= day && !v.followDone ? { ...v, followDone: true } : v);
-  return { db: alert({ ...db, visits: [...visits, visit] }, 'queue', 'New in the queue', `${p.name}, token ${token}, for ${doc.name}`, visit.id), value: visit };
+  return { db: alert({ ...db, visits: [...visits, visit] }, straight ? 'ready' : 'queue', straight ? 'Patient ready' : 'New in the queue', `${p.name}, token ${token}, for ${doc.name}`, visit.id), value: visit };
 };
 export const setStatus = (db: DB, id: string, status: VisitStatusX): Out<Visit> => {
   const v = byId(db.visits, id); if (!v) return { db, error: 'This visit no longer exists' };
@@ -163,6 +168,16 @@ type VisitStatusX = Visit['status'];
 export const saveVisit = (db: DB, v: Visit): Out<Visit> => {
   if (visitTotal(v) < paidOf(v)) return { db, error: `${inr(paidOf(v))} is already paid, so the bill can’t go below that` };
   return { db: { ...db, visits: put(db.visits, v) }, value: v };
+};
+/** A finished visit that has taken money. Changing what was charged then needs its own permission. */
+export const billClosed = (v: Visit) => v.status === 'done' && v.payments.length > 0;
+export const editBill = (db: DB, id: string, x: Partial<Pick<Visit, 'fee' | 'treatments'>>, by: Staff): Out<Visit> => {
+  const v = byId(db.visits, id); if (!v) return { db, error: 'This visit no longer exists' };
+  if (v.status === 'cancelled') return { db, error: 'This visit was cancelled' };
+  if (billClosed(v) && !can(db, by, 'pay.edit')) return { db, error: 'Your role can’t change a bill after payment' };
+  const next = { ...v, ...x };
+  if (next.discount > visitSub(next)) return { db, error: `The bill can’t be less than the ${inr(next.discount)} discount` };
+  return saveVisit(db, next);
 };
 export const collect = (db: DB, id: string, amount: number, mode: PayMode, discount: number, by: Staff): Out<Visit> => {
   const v = byId(db.visits, id); if (!v) return { db, error: 'This visit no longer exists' };
@@ -251,6 +266,7 @@ export const report = (db: DB, range: [string, string]) => {
     visits, sales, modes, visitMoney, saleMoney, total: r2(visitMoney + saleMoney), patients: seen.size, newPatients: fresh.size, returning: seen.size - fresh.size,
     pending: r2(visits.filter(v => owes(db, v)).reduce((s, v) => s + visitDue(v), 0) + sales.reduce((s, x) => s + saleDue(x), 0)),
     discounts: r2(visits.reduce((s, v) => s + v.discount, 0) + sales.reduce((s, x) => s + x.discount, 0)),
+    saleTotal: r2(sales.reduce((s, x) => s + saleTotal(x), 0)),
     profit: r2(sales.reduce((s, x) => s + saleTotal(x) - x.items.reduce((a, i) => a + i.qty * i.cost, 0), 0)),
     followDue: follow.filter(v => !v.followDone).length, followDone: follow.filter(v => v.followDone).length,
     top: Object.values(top).sort((a, b) => b.amount - a.amount).slice(0, 5),

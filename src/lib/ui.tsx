@@ -1,11 +1,13 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cleanPhone, dayOf, fmtDay, fmtMonth, parseDay, WEEK } from './logic';
+import { photoUri } from './photos';
 import { onToast, toast, useStore } from './store';
 import { tone, useTheme, type Tone } from './theme';
+import type { Staff } from './types';
 
 export type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 export const Icon = ({ name, size = 22, color }: { name: string; size?: number; color?: string }) => { const c = useTheme(); return <MaterialCommunityIcons name={name as IconName} size={size} color={color ?? c.sub} />; };
@@ -18,14 +20,15 @@ export function Txt({ children, v = 'body', color, bold, style, lines }: TxtProp
 }
 
 // ---- page frame ----
-export function Screen({ title, back = true, right, children, footer, scroll = true, tabs }: { title?: string; back?: boolean; right?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; scroll?: boolean; tabs?: boolean }) {
+export function Screen({ title, back = true, left, right, children, footer, scroll = true, tabs }: { title?: string; back?: boolean; left?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; scroll?: boolean; tabs?: boolean }) {
   const c = useTheme(), i = useSafeAreaInsets(), r = useRouter();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       {title !== undefined && (
         <View style={[s.bar, { paddingTop: i.top + 6, backgroundColor: c.bg }]}>
           {back && <IconBtn icon="arrow-left" label="Go back" onPress={() => (r.canGoBack() ? r.back() : r.replace('/'))} />}
-          <Txt v={back ? 'head' : 'title'} lines={1} style={{ flex: 1, marginLeft: back ? 4 : 8 }}>{title}</Txt>
+          {left}
+          <Txt v={back ? 'head' : 'title'} lines={1} style={{ flex: 1, marginLeft: back || left ? 4 : 8 }}>{title}</Txt>
           {right}
         </View>
       )}
@@ -53,6 +56,8 @@ export function Btn({ label, onPress, icon, kind = 'main', busy, disabled, small
   );
 }
 export const IconBtn = ({ icon, label, onPress, color, badge }: { icon: string; label: string; onPress: () => void; color?: string; badge?: boolean }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.line }]}><Icon name={icon} size={24} color={color ?? c.text} />{badge && <View style={[s.dot, { backgroundColor: c.warm, borderColor: c.bg }]} />}</Pressable>; };
+/** A shortcut: the whole tile is the button. */
+export const Tile = ({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [{ alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 4 }, pressed && { backgroundColor: c.raised }]}><Icon name={icon} size={24} color={c.brandText} /><Txt v="small" bold lines={1} color={c.text}>{label}</Txt></Pressable>; };
 export const Tag = ({ label, t = 'plain' }: { label: string; t?: Tone }) => { const c = useTheme(); const [bg, fg] = tone(c, t); return <View style={[s.tag, { backgroundColor: bg }]}><Text style={{ color: fg, fontSize: 12, fontWeight: '600' }}>{label}</Text></View>; };
 
 export function Chips<T extends string>({ options, value, onChange, wrap, label }: { options: (T | { v: T; label: string })[]; value: T | T[] | undefined; onChange: (v: T) => void; wrap?: boolean; label?: string }) {
@@ -126,6 +131,8 @@ export function Row({ icon, t = 'brand', title, sub, right, onPress, last, left 
   );
 }
 export const Token = ({ n, t = 'brand', size = 44 }: { n: number | string; t?: Tone; size?: number }) => { const c = useTheme(); const [bg, fg] = tone(c, t); return <View style={{ width: size, height: size, borderRadius: size / 3.2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: fg, fontSize: size / 2.5, fontWeight: '700' }}>{n}</Text></View>; };
+/** A person's photo, or their first letter. */
+export const Avatar = ({ who, size = 44 }: { who?: Pick<Staff, 'name' | 'photo'>; size?: number }) => who?.photo ? <Image accessibilityIgnoresInvertColors source={{ uri: photoUri(who.photo) }} style={{ width: size, height: size, borderRadius: size / 3.2 }} /> : <Token n={who?.name.replace(/^dr\.?\s*/i, '')[0]?.toUpperCase() ?? ''} size={size} />;
 export const Empty = ({ icon, title, body, action }: { icon: string; title: string; body?: string; action?: React.ReactNode }) => { const c = useTheme(); return <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24, gap: 8 }}><Icon name={icon} size={38} color={c.faint} /><Txt bold style={{ textAlign: 'center' }}>{title}</Txt>{body && <Txt v="sub" style={{ textAlign: 'center' }}>{body}</Txt>}{action && <View style={{ marginTop: 8 }}>{action}</View>}</View>; };
 export const Stat = ({ label, value, t = 'plain' }: { label: string; value: string | number; t?: Tone }) => { const c = useTheme(); const fg = t === 'plain' ? c.text : tone(c, t)[1]; return <View style={[s.card, { flex: 1, minWidth: '45%', padding: 14, backgroundColor: c.card, borderColor: c.line }]}><Text style={{ color: fg, fontSize: 22, fontWeight: '700' }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text><Txt v="small">{label}</Txt></View>; };
 export const Line = ({ label, value, bold, color }: { label: string; value: string; bold?: boolean; color?: string }) => <View style={s.between}><Txt v={bold ? 'body' : 'sub'} bold={bold} style={{ flex: 1 }}>{label}</Txt><Txt v={bold ? 'body' : 'sub'} bold color={color}>{value}</Txt></View>;
@@ -160,7 +167,7 @@ export const confirm = (title: string, body: string, yes: string, then: () => vo
 };
 const open = (url: string, fail: string) => Linking.openURL(url).catch(() => toast(fail, true));
 export const callPhone = (p: string) => open(`tel:${cleanPhone(p)}`, 'This device can’t make calls');
-export const whatsapp = (p: string, text: string) => open(`https://wa.me/91${cleanPhone(p)}?text=${encodeURIComponent(text)}`, 'WhatsApp couldn’t be opened');
+export const whatsapp = (p: string, text: string) => open(`https://wa.me/${p ? '91' + cleanPhone(p) : ''}?text=${encodeURIComponent(text)}`, 'WhatsApp couldn’t be opened');
 export const SaveWarning = () => { const { saveError } = useStore(); const c = useTheme(), i = useSafeAreaInsets(); return saveError ? <View style={{ backgroundColor: c.badSoft, padding: 12, paddingTop: i.top + 8 }}><Txt v="sub" bold color={c.bad}>Your last change isn’t saved. Free up space on this phone, then make any change to try again.</Txt></View> : null; };
 
 export const s = StyleSheet.create({

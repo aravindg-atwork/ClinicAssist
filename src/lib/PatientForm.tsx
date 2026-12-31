@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
+import { hasContacts, pickContact } from './contacts';
 import type { NewPatient } from './logic';
 import { SheetForm } from './SheetForm';
 import type { Gender } from './types';
-import { Btn, Chips, Field, Section } from './ui';
+import { Btn, Chips, Field, IconBtn, Section } from './ui';
 export const blankPatient = (): NewPatient => ({ name: '', phone: '', age: '', gender: 'Male', address: '', blood: '', allergies: '', conditions: '', emName: '', emPhone: '', sheet: {} });
 export function PatientForm({ f, set, errors, startOpen, sheet = true }: { f: NewPatient; set: (p: Partial<NewPatient>) => void; errors: { name?: string; phone?: string }; startOpen?: boolean; sheet?: boolean }) {
-  const [more, setMore] = useState(!!startOpen); const [cs, setCs] = useState(false);
+  const [more, setMore] = useState(!!startOpen); const [cs, setCs] = useState(false); const [nums, setNums] = useState<string[]>([]);
+  const contact = async () => { const x = await pickContact(); if (!x?.phones.length) return; set({ phone: x.phones[0], ...(f.name.trim() ? {} : { name: x.name }) }); setNums(x.phones.length > 1 ? x.phones : []); };
   return <View style={{ gap: 16 }}>
-    <Field label="Phone number" value={f.phone} onChangeText={phone => set({ phone })} error={errors.phone} keyboardType="phone-pad" />
+    <Field label="Phone number" value={f.phone} onChangeText={phone => set({ phone })} error={errors.phone} keyboardType="phone-pad" right={hasContacts ? <IconBtn icon="contacts-outline" label="Choose from contacts" onPress={contact} /> : undefined} />
+    {nums.length > 0 && <Chips wrap label="This contact has more than one number" options={nums} value={f.phone} onChange={phone => { set({ phone }); setNums([]); }} />}
     <Field label="Full name" value={f.name} onChangeText={name => set({ name })} error={errors.name} autoCapitalize="words" />
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><Field style={{ width: 90 }} label="Age" value={f.age} onChangeText={v => set({ age: v.replace(/\D/g, '').slice(0, 3) })} keyboardType="number-pad" /><View style={{ flex: 1 }}><Chips wrap label="Gender" options={['Male', 'Female', 'Other'] as Gender[]} value={f.gender} onChange={gender => set({ gender })} /></View></View>
     <Btn kind="soft" small icon={more ? 'minus' : 'plus'} label={more ? 'Hide extra details' : 'Address, allergies and more'} onPress={() => setMore(!more)} />

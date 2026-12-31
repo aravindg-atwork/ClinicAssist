@@ -25,7 +25,31 @@
       "expo-router",
       "expo-sharing",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Lets you fill in a patient’s name and phone number from your contacts."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lets you add a logo, product, bill or profile picture.",
+          "cameraPermission": "Lets you take product, bill and profile pictures.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-notifications",
+      "expo-asset"
     ],
     "scheme": "clinicassist"
   }

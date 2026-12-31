@@ -15,12 +15,12 @@ export interface Visit {
   id: string; patientId: string; doctorId: string; day: string; token: number; status: VisitStatus;
   isNew: boolean; complaint: string; diagnosis: string; advice: string; rx: RxItem[];
   treatments: LineItem[]; fee: number; discount: number; payments: Payment[]; receiptNo?: string;
-  followUp?: string; followDone?: boolean; createdAt: string; startedAt?: string; doneAt?: string;
+  photos?: string[]; followUp?: string; followDone?: boolean; createdAt: string; startedAt?: string; doneAt?: string;
 }
 export interface Treatment { id: string; name: string; price: number; minutes: string; note: string; active: boolean }
 export interface Product {
   id: string; name: string; category: string; unit: string; price: number; cost: number; gst: number;
-  low: number; stock: number; sku: string; batch: string; expiry?: string; note: string; archived: boolean;
+  low: number; stock: number; sku: string; batch: string; expiry?: string; note: string; archived: boolean; photo?: string;
 }
 export interface SaleItem { productId: string; name: string; unit: string; qty: number; price: number; cost: number; gst: number }
 export interface Sale {
@@ -29,18 +29,18 @@ export interface Sale {
 }
 export interface Role { id: string; name: string; note: string; perms: string[]; locked?: boolean }
 export interface Staff {
-  id: string; name: string; phone: string; email: string; designation: string; roleId: string;
+  id: string; name: string; phone: string; email: string; designation: string; department?: string; photo?: string; roleId: string;
   isDoctor: boolean; active: boolean; salt: string; pinHash: string;
   fee?: number; discountLimit: number; shift: Shift; hours: { am: [string, string]; pm: [string, string] };
 }
 export interface Notice { id: string; kind: 'queue' | 'ready' | 'done' | 'payment'; title: string; body: string; at: string; read: boolean; visitId?: string }
 export interface Settings {
-  clinicName: string; clinicType: string; address: string; phone: string; email: string; regNo: string; logo?: string;
+  clinicName: string; clinicType: string; address: string; phone: string; email: string; regNo: string; logo?: string; shopLogo?: string;
   openDays: number[]; opens: string; closes: string; idPrefix: string; receiptPrefix: string;
-  theme: 'system' | 'light' | 'dark'; waitMins: number;
+  theme: 'system' | 'light' | 'dark'; waitMins: number; autoCall: boolean;
   defaultFee: number; returningOn: boolean; returningFee: number; feeUpfront: boolean;
   treatmentMode: boolean; treatmentPlusFee: boolean;
-  alerts: { queue: boolean; ready: boolean; done: boolean; payment: boolean; vibrate: boolean };
+  alerts: { queue: boolean; ready: boolean; done: boolean; payment: boolean; vibrate: boolean; sound: boolean; phone: boolean };
   wa: { token: string; followUp: string; due: string; general: string };
   pdf: { color: string; showHeader: boolean; showDoctor: boolean; footer: string };
   sheetTemplate: 'naturopathy' | 'general'; sheetOff: string[];

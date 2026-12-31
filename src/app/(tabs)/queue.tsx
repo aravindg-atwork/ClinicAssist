@@ -3,9 +3,10 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { startVisit } from '../../lib/flow';
 import { aheadOf, byId, dayOf, doctors, fill, fmtTime, owes, setStatus, waitText } from '../../lib/logic';
+import { MenuButton } from '../../lib/SideMenu';
 import { useStore } from '../../lib/store';
 import type { Visit } from '../../lib/types';
-import { Btn, callPhone, Card, Chips, confirm, Empty, IconBtn, NoAccess, s, Screen, Tag, Token, Txt, whatsapp } from '../../lib/ui';
+import { Btn, callPhone, Card, Chips, confirm, Empty, IconBtn, NoAccess, s, Screen, Stat, Tag, Token, Txt, whatsapp } from '../../lib/ui';
 
 export default function Queue() {
   const { db, me, can, act } = useStore(); const r = useRouter(); const docs = doctors(db);
@@ -17,7 +18,8 @@ export default function Queue() {
   const change = (id: string, st: Visit['status']) => act(d => setStatus(d, id, st));
   const add = can('patients.add') && <Btn label="Add patient to queue" icon="account-plus-outline" onPress={() => r.push('/add-patient')} />;
   return (
-    <Screen tabs back={false} title="Queue" right={can('patients.add') ? <Btn small kind="soft" icon="plus" label="Add" onPress={() => r.push('/add-patient')} /> : undefined}>
+    <Screen tabs back={false} left={<MenuButton />} title="Queue" right={can('patients.add') ? <Btn small kind="soft" icon="plus" label="Add" onPress={() => r.push('/add-patient')} /> : undefined}>
+      <View style={s.wrap}><Stat label="Patients today" value={all.length - n('cancelled')} /><Stat label="Waiting" value={n('waiting')} t="gold" /><Stat label="With doctor" value={n('consult')} t="warm" /><Stat label="Done" value={n('done')} t="good" /></View>
       <Chips options={[{ v: 'open', label: `Now ${n('open')}` }, { v: 'waiting', label: `Waiting ${n('waiting')}` }, { v: 'consult', label: `With doctor ${n('consult')}` }, { v: 'done', label: `Done ${n('done')}` }, { v: 'cancelled', label: `Cancelled ${n('cancelled')}` }]} value={f} onChange={setF} />
       {docs.length > 1 && <Chips options={[...(me?.isDoctor ? [{ v: me.id, label: 'Me' }] : []), { v: 'all', label: 'All doctors' }, ...docs.filter(d => d.id !== me?.id).map(d => ({ v: d.id, label: d.name }))]} value={doc} onChange={setDoc} />}
       {!list.length && <Empty icon="sofa-outline" title={f === 'open' || f === 'waiting' ? 'Nobody is waiting' : f === 'consult' ? 'No one is with a doctor' : f === 'done' ? 'No one seen yet today' : 'Nothing cancelled today'} action={f === 'open' || f === 'waiting' ? add || undefined : undefined} />}

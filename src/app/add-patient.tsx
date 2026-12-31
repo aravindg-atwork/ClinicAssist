@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { addPatient, aheadOf, byId, checkIn, cleanPhone, doctors, fill, fmtTime, onShift, validPhone, waitText, type NewPatient } from '../lib/logic';
+import { addPatient, aheadOf, byId, checkIn, cleanPhone, doctors, feeFor, fill, fmtTime, onShift, validPhone, waitText, type NewPatient } from '../lib/logic';
 import { blankPatient, PatientForm } from '../lib/PatientForm';
 import { useStore } from '../lib/store';
 import { useTheme } from '../lib/theme';
@@ -18,7 +18,8 @@ export default function AddPatient() {
   const same = validPhone(f.phone) ? db.patients.filter(p => p.phone === cleanPhone(f.phone)) : []; const k = q.trim().toLowerCase();
   const found = db.patients.filter(p => !k || p.name.toLowerCase().includes(k) || p.phone.includes(k) || p.code.toLowerCase().includes(k)).slice(-30).reverse(); const chosen = byId(db.patients, pick);
   const errors = tried ? { name: f.name.trim() ? '' : 'Enter the patient’s name', phone: validPhone(f.phone) ? '' : 'Enter a 10-digit phone number' } : {};
-  const ahead = aheadOf(db, doc);
+  const ahead = aheadOf(db, doc); const st = db.settings, doctor = byId(db.staff, doc), known = tab === 'old' && db.visits.some(v => v.patientId === pick && v.status !== 'cancelled');
+  const straight = st.autoCall && !(st.feeUpfront && feeFor(st, doctor, !known) > 0);
   const go = (queue: boolean) => {
     setErr(''); setTried(true);
     if (tab === 'old' && !chosen) return setErr('Choose a patient');
@@ -41,10 +42,10 @@ export default function AddPatient() {
       </> : chosen ? <Card pad={false}><Row last left={<Token n={chosen.name[0].toUpperCase()} />} title={chosen.name} sub={`${chosen.code} · ${chosen.phone}`} right={<Btn small kind="line" label="Change" onPress={() => setPick('')} />} /></Card>
         : <><Search value={q} onChange={setQ} placeholder="Name, phone or patient ID" />{found.length ? <Card pad={false}>{found.map((p, i) => <Row key={p.id} last={i === found.length - 1} left={<Token n={p.name[0].toUpperCase()} size={38} />} title={p.name} sub={`${p.code} · ${p.phone}`} onPress={() => { setPick(p.id); setErr(''); }} />)}</Card> : <Empty icon="account-search-outline" title="No one matches" />}</>}
       <Field label="Reason for visit" value={why} onChangeText={setWhy} />
-      {docs.length ? <Card><Chips wrap label="Doctor" options={docs.map(d => ({ v: d.id, label: d.name + (onShift(d) ? '' : ' (off shift)') }))} value={doc} onChange={setDoc} /><Txt v="sub" bold color={c.brandText}>{ahead ? `${ahead} ahead, ${waitText(ahead, db.settings.waitMins)}` : 'No wait. They’ll be next.'}</Txt></Card>
+      {docs.length ? <Card><Chips wrap label="Doctor" options={docs.map(d => ({ v: d.id, label: d.name + (onShift(d) ? '' : ' (off shift)') }))} value={doc} onChange={setDoc} /><Txt v="sub" bold color={c.brandText}>{ahead ? `${ahead} ahead, ${waitText(ahead, db.settings.waitMins)}` : straight ? 'No wait. They’ll go straight in.' : 'No wait. They’ll be next.'}</Txt></Card>
         : <Card><Txt bold>No doctor yet</Txt><Txt v="sub">Add a doctor before giving tokens.</Txt>{can('staff.edit') && <Btn small label="Add a doctor" onPress={() => r.push('/staff-edit?doctor=1')} />}</Card>}
-      <Sheet open={!!made} onClose={leave} title="In the queue" footer={<Btn label={db.settings.feeUpfront && made && made.fee > 0 && can('pay.collect') ? 'Collect the fee' : 'Go to queue'} onPress={leave} />}>
-        {made && mp && <View style={{ alignItems: 'center', gap: 6 }}><Txt v="sub">Token</Txt><Txt style={{ fontSize: 72, fontWeight: '800', letterSpacing: -3 }} color={c.brandText}>{made.token}</Txt><Txt v="head">{mp.name}</Txt><Txt v="sub">{mp.code} · {waitText(place, db.settings.waitMins)}</Txt>
+      <Sheet open={!!made} onClose={leave} title={made?.status === 'consult' ? 'Going straight in' : 'In the queue'} footer={<Btn label={db.settings.feeUpfront && made && made.fee > 0 && can('pay.collect') ? 'Collect the fee' : 'Go to queue'} onPress={leave} />}>
+        {made && mp && <View style={{ alignItems: 'center', gap: 6 }}><Txt v="sub">Token</Txt><Txt style={{ fontSize: 72, fontWeight: '800', letterSpacing: -3 }} color={c.brandText}>{made.token}</Txt><Txt v="head">{mp.name}</Txt><Txt v="sub">{mp.code} · {made.status === 'consult' ? 'With the doctor now' : waitText(place, db.settings.waitMins)}</Txt>
           <Btn style={{ marginTop: 12 }} kind="soft" icon="whatsapp" label="Send token on WhatsApp" onPress={() => whatsapp(mp.phone, fill(db.settings.wa.token, { patient: mp.name, clinic: db.settings.clinicName, token: String(made.token), wait: waitText(place, db.settings.waitMins), time: fmtTime(new Date(Date.now() + place * db.settings.waitMins * 60000)), phone: db.settings.phone }))} /></View>}
       </Sheet>
     </Screen>

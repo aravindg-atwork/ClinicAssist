@@ -1,8 +1,9 @@
 import * as Crypto from 'expo-crypto';
-import * as Haptics from 'expo-haptics';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
-import { byId, can as allowed, emptyDB, type Out } from './logic';
+import { AppState } from 'react-native';
+import { announce } from './alerts';
+import { byId, can as allowed, emptyDB, withDefaults, type Out } from './logic';
+import { erasePhotos } from './photos';
 import { eraseData, readData, writeData } from './storage';
 import type { DB, Staff } from './types';
 
@@ -36,8 +37,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const load = useCallback(async () => {
     try {
       const raw = await readData();
-      const base = emptyDB();
-      if (raw) { const d = JSON.parse(raw) as DB; cur.current = { ...base, ...d, settings: { ...base.settings, ...d.settings } }; setDb(cur.current); }
+      if (raw) { cur.current = withDefaults(JSON.parse(raw) as DB); setDb(cur.current); }
       usable.current = true;
     } catch { usable.current = false; setLoadError(true); } // never write over data that could not be read
     setLoading(false);
@@ -67,12 +67,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => { s.remove(); clearInterval(t); };
   }, [flush]);
 
+  const who = useRef(meId); useEffect(() => { who.current = meId; }, [meId]);
   const act = useCallback(<T,>(fn: (d: DB) => Out<T>, quiet = false): Out<T> => {
     const before = cur.current.notices[0]?.id;
     const out = fn(cur.current);
     if (out.error) { if (!quiet) toast(out.error, true); return out; }
     cur.current = out.db; setDb(out.db); save();
-    if (out.db.notices[0]?.id !== before && out.db.settings.alerts.vibrate && Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    const n = out.db.notices[0];
+    if (n && n.id !== before && allowed(out.db, byId(out.db.staff, who.current), n.kind === 'payment' ? 'pay.view' : 'queue.view')) announce(out.db.settings.alerts, n.title, n.body);
     return out;
   }, [save]);
 
@@ -87,7 +89,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return ok;
     },
     enter: setMeId, signOut: () => setMeId(undefined),
-    erase: async () => { flush(); await queue.current; await eraseData(); cur.current = emptyDB(); usable.current = true; setMeId(undefined); setLoadError(false); setDb(cur.current); },
+    erase: async () => { flush(); await queue.current; await eraseData(); erasePhotos(); cur.current = emptyDB(); usable.current = true; setMeId(undefined); setLoadError(false); setDb(cur.current); },
   }), [db, me, loading, loadError, saveError, reload, act, flush]);
   // tick is read by context consumers through a fresh object once a minute
   return <Ctx.Provider value={{ ...value }}>{children}</Ctx.Provider>;

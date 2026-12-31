@@ -1,0 +1,11 @@
+import type { Href } from 'expo-router';
+/** Title, note, icon, screen, and the permission it needs. Shared by More and the side menu. */
+export type Item = [string, string, string, Href, string?];
+export const GROUPS: [string, string, Item[]][] = [
+  ['Money', 'cash-multiple', [['Payments due', 'Collect what patients owe', 'cash-clock', '/dues', 'pay.view'], ['Receipts', 'Find and share past bills', 'receipt-text-outline', '/invoices', 'pay.view'], ['Reports', 'Collection, patients and dues', 'chart-bar', '/reports', 'reports.view'], ['Day by day', 'Who came and what they paid', 'calendar-text-outline', '/day-report', 'reports.view']]],
+  ['Products', 'package-variant-closed', [['Products and stock', 'Prices, stock and expiry', 'package-variant-closed', '/products', 'stock.view'], ['Product sales', 'Past sales and who still owes', 'receipt-text-outline', '/products?tab=sales', 'sales.view'], ['Sell products', 'Walk-in or patient', 'basket-outline', '/sell', 'sales.create']]],
+  ['Care', 'spa-outline', [['Follow-ups', 'Who should come back, and when', 'calendar-clock', '/follow-ups', 'follow.view'], ['Treatments', 'Your list and prices', 'spa-outline', '/treatments', 'fees.edit']]],
+  ['Clinic', 'hospital-building', [['Clinic details', 'Name, logos, hours and ID numbers', 'hospital-building', '/settings/clinic', 'clinic.edit'], ['Fees', 'Consultation and returning patients', 'currency-inr', '/settings/fees', 'fees.edit'], ['Staff', 'People, shifts and PINs', 'badge-account-outline', '/staff', 'staff.view'], ['Roles', 'What each role can do', 'shield-account-outline', '/roles', 'roles.edit'], ['Queue and alerts', 'Wait time, sound and what to be told about', 'bell-cog-outline', '/settings/queue', 'clinic.edit'], ['WhatsApp messages', 'Wording for tokens and reminders', 'whatsapp', '/settings/messages', 'clinic.edit'], ['Case sheet and PDFs', 'Sections, colour and footer', 'file-document-edit-outline', '/settings/documents', 'clinic.edit']]],
+  ['This app', 'cellphone-cog', [['Light or dark', '', 'theme-light-dark', '/settings/look'], ['Help and feedback', 'How things work, and how to reach us', 'help-circle-outline', '/help']]],
+];
+export const groupsFor = (can: (p: string) => boolean) => GROUPS.map(([g, icon, items]) => [g, icon, items.filter(i => !i[4] || can(i[4]))] as [string, string, Item[]]).filter(g => g[2].length);
