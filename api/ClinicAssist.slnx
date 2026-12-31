@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ClinicAssist.Api/ClinicAssist.Api.csproj" />
+  <Project Path="ClinicAssist.Tests/ClinicAssist.Tests.csproj" />
+</Solution>

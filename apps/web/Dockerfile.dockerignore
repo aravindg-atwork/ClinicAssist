@@ -1,0 +1,5 @@
+**
+!apps/web
+!packages/client/api.d.ts
+apps/web/node_modules
+apps/web/dist

@@ -1,6 +1,6 @@
 # ClinicAssist as a SaaS: server plan
 
-Draft for review. The database half is in [schema.sql](schema.sql), and [schema.test.sql](schema.test.sql) proves its main promises.
+Step 1 is built, apart from the items listed under it. The database is in [0001_start.sql](../../api/ClinicAssist.Api/Migrations/0001_start.sql), and [schema.test.sql](../../api/ClinicAssist.Tests/schema.test.sql) proves its main promises.
 
 ## Decisions
 
@@ -48,7 +48,7 @@ Redis, Kubernetes and microservices are left out on purpose. They add upkeep, an
 ## Repository
 
 ```
-apps/mobile      the current app, moved
+apps/mobile      the phone app (still in src/ for now)
 apps/web         React and Vite
 packages/client  API client, generated
 api/             ASP.NET Core
@@ -102,13 +102,20 @@ Plans are sold on the website, not inside the phone app, because Apple and Googl
 
 | Step | What works at the end |
 | --- | --- |
-| 1. Foundation | Repository moved, Docker, automatic checks, sign-up, sign-in, clinics, branches, staff and roles |
+| 1. Foundation | Docker, automatic checks, sign-up, sign-in, clinics, branches, staff and roles |
 | 2. Patients and queue | The doctor and front desk share a live queue on two phones, with alerts |
 | 3. Money and stock | Bills, payments, receipts, products, sales, reports and photos on the server |
 | 4. Offline and moving in | Full offline use, and existing phone data copied to the server |
 | 5. Selling it | Plans, trials, invoices paid through NTT DATA, the admin panel, and store releases |
 
 The current app keeps working on the phone until step 4 moves its data.
+
+Left over from step 1, each done when it is first needed:
+
+- Moving the phone app to `apps/mobile`: when it first talks to the server.
+- PINs for switching people on a shared phone: step 2, with the phone's sign-in.
+- Error tracker: when hosting is chosen. The API can already send traces and measurements to any OpenTelemetry service.
+- Playwright in the automatic checks: step 2, when there are more screens to protect.
 
 ## Still to decide
 

@@ -1,4 +1,4 @@
--- ClinicAssist database design (draft for review).
+-- ClinicAssist database. Applied once by `ClinicAssist.Api migrate`; later changes go in a new numbered file.
 -- "org" is the clinic business that signs up and pays. It has one or more branches.
 -- Every clinic record carries org_id. Row-level security uses it, and so do the foreign keys,
 -- so a record can never point at another clinic's record.
@@ -13,14 +13,22 @@ create function app.usr() returns uuid language sql stable as $$ select nullif(c
 -- ---------- accounts: one login, several clinics ----------
 create table users (
   id uuid primary key, email text not null, phone text, name text not null, password_hash text not null,
-  email_verified_at timestamptz, two_factor_secret text, created_at timestamptz not null default now(), disabled_at timestamptz
+  email_verified_at timestamptz, two_factor_secret text, failed_count int not null default 0, locked_until timestamptz,
+  created_at timestamptz not null default now(), disabled_at timestamptz
 );
 create unique index users_email on users (lower(email));
 create table sessions (
   id uuid primary key, user_id uuid not null references users on delete cascade, device_name text not null, push_token text,
-  refresh_hash text not null unique, expires_at timestamptz not null, revoked_at timestamptz, created_at timestamptz not null default now()
+  refresh_hash text not null unique, previous_hash text, rotated_at timestamptz not null default now(), expires_at timestamptz not null, revoked_at timestamptz, created_at timestamptz not null default now()
 );
 create index on sessions (user_id);
+create index on sessions (previous_hash);
+-- Six-digit codes sent by email, to prove an address or reset a password.
+create table email_codes (
+  id uuid primary key, user_id uuid not null references users on delete cascade, purpose text not null check (purpose in ('verify','reset')), code_hash text not null,
+  attempts int not null default 0, expires_at timestamptz not null, used_at timestamptz, created_at timestamptz not null default now()
+);
+create index on email_codes (user_id, purpose, created_at desc);
 
 -- ---------- plans and subscriptions ----------
 create table plans (
@@ -87,6 +95,13 @@ create table member_branches (
   org_id uuid not null, member_id uuid not null, branch_id uuid not null, primary key (org_id, member_id, branch_id),
   foreign key (org_id, member_id) references members, foreign key (org_id, branch_id) references branches
 );
+
+-- An emailed link that joins a person's login to the staff record made for them.
+create table invites (
+  org_id uuid not null, id uuid not null, member_id uuid not null, email text not null, token_hash text not null unique, expires_at timestamptz not null, accepted_at timestamptz, cancelled_at timestamptz,
+  created_at timestamptz not null default now(), primary key (org_id, id), foreign key (org_id, member_id) references members
+);
+create index on invites (org_id, member_id);
 
 -- ---------- numbers: patient IDs, tokens and receipts, with no repeats when two people press at once ----------
 create table counters (org_id uuid not null references orgs, key text not null, value bigint not null, primary key (org_id, key));
@@ -204,8 +219,9 @@ end $$;
 alter table orgs enable row level security; alter table orgs force row level security;
 create policy own_clinic on orgs using (id = app.org()) with check (id = app.org());
 -- Before a clinic is chosen, a signed-in person may see only their own memberships and those clinics' names.
-create policy my_memberships on members for select using (user_id = app.usr());
-create policy my_clinics on orgs for select using (exists (select 1 from members m where m.org_id = orgs.id and m.user_id = app.usr() and m.active));
+-- Once one is chosen these stop applying, so a doctor's record at another clinic never shows up in this one.
+create policy my_memberships on members for select using (app.org() is null and user_id = app.usr());
+create policy my_clinics on orgs for select using (app.org() is null and exists (select 1 from members m where m.org_id = orgs.id and m.user_id = app.usr() and m.active));
 
 -- ---------- the API signs in as this role, which owns nothing and can't switch the rules off ----------
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'clinic_api') then create role clinic_api nologin nosuperuser nobypassrls; end if; end $$;
@@ -215,6 +231,11 @@ grant delete on visit_charges, prescriptions, member_branches, files, sessions, 
 revoke update on payments, stock_moves, audit_log, changes from clinic_api;
 revoke insert, update on plans, subscriptions, invoices, gateway_payments from clinic_api;
 revoke execute on function app.confirm_payment from public;
+-- A new clinic gets one trial. This is the only way the API can touch a subscription, and it can't be repeated.
+insert into plans (id, name, monthly_price) values ('trial', 'Trial', 0);
+create function app.start_trial(days int) returns void language sql security definer set search_path = public, pg_temp as $$
+  insert into subscriptions (org_id, plan_id, status, period_ends_at) values (app.org(), 'trial', 'trial', now() + make_interval(days => days)) on conflict do nothing $$;
+revoke execute on function app.start_trial from public;
 grant execute on all functions in schema app to clinic_api;
 revoke execute on function app.confirm_payment from clinic_api;
 

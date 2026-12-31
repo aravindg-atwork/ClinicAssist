@@ -1,0 +1,43 @@
+# Everything on this computer, for building and trying things out. See README.md.
+# A live server uses managed Postgres and a real email provider instead.
+name: clinicassist
+services:
+  db:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: '${DB_OWNER_PASSWORD:?Run ./dev-setup.sh first}', POSTGRES_DB: clinicassist }
+    ports: ['127.0.0.1:5460:5432']
+    volumes: ['db:/var/lib/postgresql']
+    healthcheck: { test: ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres', '-d', 'clinicassist'], interval: 2s, retries: 30 }
+  migrate:
+    build: api
+    image: clinicassist-api
+    command: migrate
+    environment:
+      ConnectionStrings__Owner: Host=db;Database=clinicassist;Username=postgres;Password=${DB_OWNER_PASSWORD};GSS Encryption Mode=Disable
+      Database__ApiPassword: ${DB_API_PASSWORD}
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    build: api
+    image: clinicassist-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Api: Host=db;Database=clinicassist;Username=clinic_app;Password=${DB_API_PASSWORD};GSS Encryption Mode=Disable
+      Auth__Secret: ${AUTH_SECRET}
+      Site__Url: http://localhost:5180
+      Mail__Host: mail
+      Mail__Port: 1025
+      Mail__Plain: 'true'
+      Mail__From: ClinicAssist <hello@clinicassist.test>
+      Proxy__Networks: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+    ports: ['127.0.0.1:5080:8080']
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ['127.0.0.1:5180:8080']
+    depends_on: [api]
+  # Catches every email instead of sending it: http://localhost:8035
+  mail:
+    image: axllent/mailpit:latest
+    ports: ['127.0.0.1:8035:8025']
+volumes:
+  db:

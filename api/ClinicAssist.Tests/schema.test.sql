@@ -1,4 +1,4 @@
--- Proves the promises made in schema.sql. Run on an empty database: psql -v ON_ERROR_STOP=1 -f schema.sql -f schema.test.sql
+-- Proves the promises made in the database itself. SchemaTests runs it with psql on a new database.
 create function pg_temp.id(n int) returns uuid language sql as $$ select ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.fails(what text, q text, want text) returns void language plpgsql as $$
 begin
@@ -37,6 +37,12 @@ select pg_temp.same('a correction brings the total down', (select sum(amount) fr
 select pg_temp.fails('the API can''t give a clinic a free plan', format('insert into subscriptions values (%L, ''pro'', ''active'', now())', pg_temp.id(100)), '42501') \g /dev/null
 select pg_temp.same('saved records are listed for phones to fetch', (select count(*) from changes where entity = 'patients' and tx < pg_snapshot_xmin(pg_current_snapshot())), 2::bigint) \g /dev/null
 
+select set_config('app.user_id', pg_temp.id(1)::text, false) \g /dev/null
+select pg_temp.same('a doctor''s record at another clinic stays hidden in this one', (select count(*) from members), 1::bigint) \g /dev/null
+select pg_temp.same('and so does the other clinic', (select count(*) from orgs), 1::bigint) \g /dev/null
+select app.start_trial(30), app.start_trial(9999) \g /dev/null
+select pg_temp.same('a clinic gets one trial, once', (select count(*) from subscriptions where period_ends_at < now() + interval '31 days'), 1::bigint) \g /dev/null
+
 -- signed in, but no clinic chosen yet
 select set_config('app.org_id', '', false), set_config('app.user_id', pg_temp.id(1)::text, false) \g /dev/null
 select pg_temp.same('one login lists both of its clinics', (select count(*) from orgs), 2::bigint) \g /dev/null
@@ -49,7 +55,7 @@ select pg_temp.fails('even the database owner can''t edit a payment', 'update pa
 -- plan payments
 insert into plans (id, name, monthly_price) values ('basic', 'Basic', 1000);
 set role clinic_billing;
-insert into subscriptions (org_id, plan_id, status, period_ends_at) values (pg_temp.id(100), 'basic', 'trial', '2027-01-01');
+update subscriptions set period_ends_at = '2027-01-01' where org_id = pg_temp.id(100);
 insert into invoices (org_id, id, number, plan_id, period_from, period_to, amount, gst, due_on) values (pg_temp.id(100), pg_temp.id(300), 'INV-1', 'basic', '2027-01-01', '2027-01-31', 1000, 180, '2027-01-05');
 insert into gateway_payments (org_id, id, invoice_id, our_ref, amount) values (pg_temp.id(100), pg_temp.id(301), pg_temp.id(300), 'CA1', 1180), (pg_temp.id(100), pg_temp.id(302), pg_temp.id(300), 'CA2', 1180);
 select pg_temp.same('a payment with the wrong amount is not accepted', app.confirm_payment('CA1', 1, 'G1', 'OTS0000', 'UPI'), 'wrong amount') \g /dev/null
