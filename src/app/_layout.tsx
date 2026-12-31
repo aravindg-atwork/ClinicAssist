@@ -1,3 +1,6 @@
+import { AnekLatin_600SemiBold } from '@expo-google-fonts/anek-latin/600SemiBold';
+import { AnekLatin_700Bold } from '@expo-google-fonts/anek-latin/700Bold';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -11,7 +14,8 @@ function Root() {
   const { db, me, loading, loadError, reload } = useStore(); const c = useTheme();
   // Browser-drawn parts such as scrollbars follow the look chosen in the app.
   useEffect(() => { if (Platform.OS === 'web') document.documentElement.style.colorScheme = c.dark ? 'dark' : 'light'; }, [c.dark]);
-  if (loading || loadError) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.bg }}>{loading ? <ActivityIndicator color={c.brand} /> : <Empty icon="database-alert-outline" title="Your clinic data couldn’t be opened" body="Nothing has been deleted. Close other apps and try again." action={<Btn label="Try again" onPress={reload} />} />}</View>;
+  const [fonts, fontError] = useFonts({ AnekLatin_600SemiBold, AnekLatin_700Bold }); const wait = loading || (!fonts && !fontError);
+  if (wait || loadError) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.bg }}>{wait ? <ActivityIndicator color={c.brand} /> : <Empty icon="database-alert-outline" title="Your clinic data couldn’t be opened" body="Nothing has been deleted. Close other apps and try again." action={<Btn label="Try again" onPress={reload} />} />}</View>;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />

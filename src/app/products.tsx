@@ -9,7 +9,7 @@ import { pickPhoto } from '../lib/pick';
 import { toast, useStore } from '../lib/store';
 import { useTheme } from '../lib/theme';
 import type { Product } from '../lib/types';
-import { Btn, Card, Chips, DateField, Empty, Field, Icon, Line, NoAccess, Row, s, Screen, Search, Section, Sheet, Stat, Tag, Txt } from '../lib/ui';
+import { Btn, Card, Chips, DateField, Empty, Field, Icon, Line, NoAccess, Row, s, Screen, Search, Section, Sheet, Stat, Tag, Txt, Figures, Segments } from '../lib/ui';
 type Tab = 'stock' | 'sales' | 'reports';
 type Form = Omit<Product, 'price' | 'cost' | 'gst' | 'low' | 'stock'> & { price: string; cost: string; gst: string; low: string; stock: string };
 const CATS = ['Supplement', 'Herbal', 'Wellness', 'Ointment', 'Oil or tonic', 'Device', 'Other'], UNITS = ['bottle', 'strip', 'box', 'tube', 'packet', 'jar', 'piece'];
@@ -25,7 +25,7 @@ export default function Products() {
   const sell = can('sales.create'), edit = can('stock.edit') && tab === 'stock';
   return (
     <Screen title="Products and stock" footer={edit || sell ? <View style={{ flexDirection: 'row', gap: 8 }}>{edit && <Btn style={{ flex: 1 }} kind={sell ? 'soft' : 'main'} icon="plus" label="Add product" onPress={() => setAdd(add + 1)} />}{sell && <Btn style={{ flex: 1 }} icon="basket-outline" label="Sell" onPress={() => r.push('/sell')} />}</View> : undefined}>
-      {tabs.length > 1 && <Chips options={tabs.map(([v, label]) => ({ v, label }))} value={tab} onChange={setPicked} />}
+      {tabs.length > 1 && <Segments options={tabs.map(([v, label]) => ({ v, label }))} value={tab} onChange={setPicked} />}
       {tab === 'stock' ? <Stock add={add} /> : tab === 'sales' ? <Sales /> : <Report />}
     </Screen>
   );
@@ -47,7 +47,7 @@ function Stock({ add }: { add: number }) {
   const photo = async (from: 'camera' | 'library') => { const x = await pickPhoto(from, { width: 500, square: true }); if (x) up({ photo: x }); };
   const pdf = () => sharePdf(listPdf(db, 'Stock list', fmtDay(dayOf()), ['Product', 'Category', 'Stock', 'Price', 'Value', 'Expiry'], live.map(p => [p.name + (lowStock(p) ? ' (low)' : ''), p.category, `${p.stock} ${p.unit}`, inr(p.price), inr(p.stock * p.price), p.expiry ? fmtDay(p.expiry) : '']), [2, 3, 4], [['Stock value at selling price', inr(live.reduce((a, p) => a + p.stock * p.price, 0))]]));
   return <>
-    <View style={s.wrap}><Stat label="Products" value={live.length} /><Stat label="Value at selling price" value={inr(live.reduce((a, p) => a + p.stock * p.price, 0))} t="brand" /></View>
+    <Figures><Stat label="Products" value={live.length} /><Stat label="Stock value" value={inr(live.reduce((a, p) => a + p.stock * p.price, 0))} /></Figures>
     <Search value={q} onChange={setQ} placeholder="Product, code or category" /><Chips options={[{ v: 'all', label: 'All' }, { v: 'low', label: 'Running low' }, { v: 'out', label: 'Out of stock' }, { v: 'exp', label: 'Expiring in 60 days' }, { v: 'old', label: 'Not sold any more' }]} value={f} onChange={setF} />
     {cats.length > 1 && <Chips options={['All categories', ...cats]} value={inCat} onChange={setCat} />}
     {live.length > 0 && <Btn small kind="line" icon="file-pdf-box" label="Share stock list" onPress={pdf} />}
@@ -78,7 +78,7 @@ function Report() {
   const { db } = useStore(); const [pk, setPk] = useState(startPick('month')); const x = report(db, pickRange(pk)), low = db.products.filter(lowStock).sort((a, b) => a.stock - b.stock);
   const pdf = () => sharePdf(listPdf(db, 'Product report', rangeText(pk), ['Product', 'Sold', 'Amount'], x.top.map(t => [t.name, t.qty, inr(t.amount)]), [1, 2], [['Sales', String(x.sales.length)], ['Billed', inr(x.saleTotal)], ['Collected', inr(x.saleMoney)], ['Profit after cost', inr(x.profit)], ['Running low or out', low.map(p => `${p.name} (${p.stock})`).join(', ') || 'None']]));
   return <><PeriodPicker value={pk} onChange={setPk} /><Btn small kind="line" icon="file-pdf-box" label="Share report" onPress={pdf} />
-    <View style={s.wrap}><Stat label="Sales" value={x.sales.length} /><Stat label="Billed" value={inr(x.saleTotal)} /><Stat label="Collected" value={inr(x.saleMoney)} t="good" /><Stat label="Profit after cost" value={inr(x.profit)} t="brand" /></View>
+    <Figures><Stat label="Sales" value={x.sales.length} /><Stat label="Billed" value={inr(x.saleTotal)} /><Stat label="Collected" value={inr(x.saleMoney)} /><Stat label="Profit after cost" value={inr(x.profit)} /></Figures>
     <Section title="Selling most">{x.top.length ? <Card>{x.top.map(t => <Line key={t.name} label={`${t.name}, ${t.qty} sold`} value={inr(t.amount)} />)}</Card> : <Txt v="sub">No products sold in this period.</Txt>}</Section>
     <Section title="Running low or out">{low.length ? <Card>{low.map(p => <Line key={p.id} label={p.name} value={p.stock <= 0 ? 'Out of stock' : `${p.stock} ${p.unit}`} />)}</Card> : <Txt v="sub">Every product has enough stock.</Txt>}</Section></>;
 }

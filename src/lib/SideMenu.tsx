@@ -16,7 +16,7 @@ export function MenuButton() {
   useEffect(() => { if (!open) return; let on = true; AccessibilityInfo.isReduceMotionEnabled().then(still => { if (on) Animated.timing(x, { toValue: 0, duration: still ? 0 : 200, useNativeDriver: true }).start(); }); return () => { on = false; }; }, [open, x]);
   const close = (then?: () => void) => Animated.timing(x, { toValue: -1, duration: 140, useNativeDriver: true }).start(() => { setOpen(false); then?.(); });
   const go = (to: Href) => close(() => { if (['/', '/queue', '/patients'].includes(String(to))) r.navigate(to); else r.push(to); });
-  const main = ([['Today', 'white-balance-sunny', '/'], ['Queue', 'format-list-numbered', '/queue', 'queue.view'], ['Patients', 'account-multiple-outline', '/patients', 'patients.view']] as [string, string, Href, string?][]).filter(m => !m[3] || can(m[3]));
+  const main = ([['Today', 'ticket-confirmation-outline', '/'], ['Queue', 'format-list-numbered', '/queue', 'queue.view'], ['Patients', 'account-multiple-outline', '/patients', 'patients.view']] as [string, string, Href, string?][]).filter(m => !m[3] || can(m[3]));
   return <>
     <IconBtn icon="menu" label="Open menu" onPress={() => { x.setValue(-1); setOpen(true); }} />
     <Modal visible={open} transparent animationType="none" onRequestClose={() => close()} statusBarTranslucent navigationBarTranslucent>

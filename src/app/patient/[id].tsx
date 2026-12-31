@@ -8,7 +8,7 @@ import { dropPhotos } from '../../lib/photos';
 import { SheetForm } from '../../lib/SheetForm';
 import { toast, useStore } from '../../lib/store';
 import { useTheme } from '../../lib/theme';
-import { Btn, callPhone, Card, Chips, confirm, Empty, Line, Missing, NoAccess, s, Screen, Section, Sheet, Tag, Txt, whatsapp } from '../../lib/ui';
+import { Btn, callPhone, Card, confirm, Empty, Line, Missing, NoAccess, s, Screen, Section, Segments, Sheet, Tag, Txt, whatsapp } from '../../lib/ui';
 export default function PatientPage() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { db, can, act } = useStore(); const r = useRouter(), c = useTheme();
   const [tab, setTab] = useState<'visits' | 'sheet' | 'details'>(can('patients.history') ? 'visits' : 'details'); const [edit, setEdit] = useState<NewPatient>(); const p = byId(db.patients, id);
@@ -21,7 +21,7 @@ export default function PatientPage() {
       <Card><Txt v="sub">{[p.code, p.age && `${p.age} yrs`, p.gender, p.blood].filter(Boolean).join(' · ')}</Txt>
         {!!p.allergies && <View style={{ backgroundColor: c.badSoft, borderRadius: 12, padding: 12 }}><Txt v="sub" bold color={c.bad}>Allergies: {p.allergies}</Txt></View>}{!!p.conditions && <Txt v="sub">Conditions: {p.conditions}</Txt>}{due > 0 && can('pay.view') && <Txt bold color={c.warm}>{inr(due)} still to pay</Txt>}
         <View style={s.wrap}><Btn small kind="soft" icon="phone-outline" label="Call" onPress={() => callPhone(p.phone)} /><Btn small kind="soft" icon="whatsapp" label="WhatsApp" onPress={() => whatsapp(p.phone, fill(db.settings.wa.general, { patient: p.name, clinic: db.settings.clinicName, phone: db.settings.phone }))} />{can('patients.edit') && <Btn small kind="line" icon="pencil-outline" label="Edit" onPress={() => setEdit({ ...p })} />}</View></Card>
-      <Chips options={tabs} value={tab} onChange={setTab} />
+      <Segments options={tabs} value={tab} onChange={setTab} />
       {tab === 'visits' && (visits.length ? visits.map(v => <Card key={v.id}><View style={s.between}><Txt bold>{fmtDay(v.day)}</Txt><Tag label={v.status === 'done' ? 'Done' : v.status === 'consult' ? 'With doctor' : `Token ${v.token}`} t={v.status === 'done' ? 'good' : 'gold'} /></View>
         <Txt v="small">{byId(db.staff, v.doctorId)?.name}</Txt>{!!v.complaint && <Txt v="sub">{v.complaint}</Txt>}{!!v.diagnosis && <Txt v="sub" bold>{v.diagnosis}</Txt>}{v.rx.map(x => <Txt key={x.id} v="sub">{[x.name, x.dose, x.days].filter(Boolean).join(', ')}</Txt>)}{v.treatments.length > 0 && <Txt v="sub">Treatments: {v.treatments.map(t => t.name).join(', ')}</Txt>}{can('pay.view') && visitTotal(v) > 0 && <Line label="Bill" value={inr(visitTotal(v)) + (visitDue(v) ? `, ${inr(visitDue(v))} due` : ', paid')} />}
         <View style={s.wrap}>{can('consult.write') && v.status !== 'waiting' && <Btn small kind="line" label="Open notes" onPress={() => r.push(`/consult/${v.id}`)} />}{(v.rx.length > 0 || !!v.advice || !!v.diagnosis) && <Btn small kind="line" icon="file-pdf-box" label="Prescription" onPress={() => sharePdf(prescription(db, v))} />}{can('pay.view') && v.status === 'done' && <Btn small kind="line" label="Bill" onPress={() => r.push(`/bill/${v.id}`)} />}</View></Card>) : <Empty icon="calendar-blank-outline" title="No visits yet" />)}
