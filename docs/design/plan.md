@@ -36,7 +36,7 @@ Draft for review. The database half is in [schema.sql](schema.sql), and [schema.
 | Alerts on other phones | Expo push notifications | Step 2 |
 | Email (sign-up, reset codes) | One provider, behind an interface so it can be swapped | Step 1 |
 | Photos | Private S3-compatible storage, opened by short-lived links | Step 3 |
-| Payments for plans | Razorpay subscriptions | Step 5 |
+| Payments for plans | NTT DATA Payment Services (atom), AIPAY | Step 5 |
 | Tests | xUnit against a real Postgres, Vitest, and Playwright | Step 1 |
 | Automatic checks | GitHub Actions on every push | Step 1 |
 | Errors and logs | OpenTelemetry and an error tracker, with patient details removed | Step 1 |
@@ -62,6 +62,21 @@ The API is one application, split into modules: Accounts, Clinics, Patients, Vis
 **One clinic seeing another's data.** There are three layers: the API checks membership and permission, EF Core filters every query, and Postgres row-level security refuses rows from other clinics. Foreign keys include the clinic too, so a visit can't point at another clinic's patient. The API's database user can't switch these rules off.
 
 **Money.** Amounts are exact decimals. Payments are never edited or deleted. A mistake gets a second, negative entry that names the first one and gives a reason. The API locks the bill while taking a payment, so two people can't collect the same balance.
+
+**Plan payments through NTT DATA (atom).**
+
+1. Our API makes an invoice, then creates an order with the gateway using our own reference.
+2. The clinic pays on the gateway's page or in a UPI app. Card details never touch our servers.
+3. The gateway sends an encrypted result to our API. Only that, or a status check made by our server, can mark an invoice paid. What the browser or phone says is never trusted.
+4. The result must have the exact success code, a reference we know, and the same amount. The same result arriving twice changes nothing. A second payment for one invoice is flagged for a refund.
+5. A background job asks the gateway about payments still open after 15 minutes, for people who paid and closed the page.
+6. The gateway's code sits behind one interface, with a fake version for tests. Keys live in the secret store, and test and live keys are separate.
+
+We write this part ourselves instead of copying the gateway's samples. One sample accepts any message containing "SUCCESS", and the C# one switches off certificate checks.
+
+The three samples we read show one-off payments only. Until NTT DATA confirms UPI AutoPay or e-mandates for our account, each renewal is an invoice with a payment link, sent before the plan ends, followed by a few days' grace.
+
+Plans are sold on the website, not inside the phone app, because Apple and Google have their own rules for subscriptions bought in an app.
 
 **Two people pressing at once.** Tokens and receipt numbers come from one counter row in the database. Twenty sessions asking together got twenty different numbers in the test.
 
@@ -91,7 +106,7 @@ The API is one application, split into modules: Accounts, Clinics, Patients, Vis
 | 2. Patients and queue | The doctor and front desk share a live queue on two phones, with alerts |
 | 3. Money and stock | Bills, payments, receipts, products, sales, reports and photos on the server |
 | 4. Offline and moving in | Full offline use, and existing phone data copied to the server |
-| 5. Selling it | Plans, trials, Razorpay, the admin panel, and store releases |
+| 5. Selling it | Plans, trials, invoices paid through NTT DATA, the admin panel, and store releases |
 
 The current app keeps working on the phone until step 4 moves its data.
 
@@ -100,4 +115,6 @@ The current app keeps working on the phone until step 4 moves its data.
 1. **Offline receipt series.** Ask your accountant whether a separate series for each phone is fine for your GST filing.
 2. **Hosting.** Any provider with a Mumbai region and managed Postgres 18 will do.
 3. **Plans.** What is charged for: branches, staff or doctors?
-4. **WhatsApp.** Staff press send today. Sending automatically needs the paid WhatsApp Business API.
+4. **Questions for NTT DATA.** Which version is our account on? Their samples show two, with different encryption. Do we get UPI AutoPay or e-mandates, a status check, refunds by API, and a server-to-server result as well as the browser one?
+5. **Patients paying clinics online.** This is separate from plan payments. Each clinic would need its own account with the gateway, or a split-settlement arrangement, so the money never passes through us.
+6. **WhatsApp.** Staff press send today. Sending automatically needs the paid WhatsApp Business API.

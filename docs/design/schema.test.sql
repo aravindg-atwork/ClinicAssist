@@ -45,3 +45,21 @@ select set_config('app.user_id', pg_temp.id(2)::text, false) \g /dev/null
 select pg_temp.same('someone else sees neither clinic', (select count(*) from orgs), 0::bigint) \g /dev/null
 reset role;
 select pg_temp.fails('even the database owner can''t edit a payment', 'update payments set amount = 1', '23001') \g /dev/null
+
+-- plan payments
+insert into plans (id, name, monthly_price) values ('basic', 'Basic', 1000);
+set role clinic_billing;
+insert into subscriptions (org_id, plan_id, status, period_ends_at) values (pg_temp.id(100), 'basic', 'trial', '2027-01-01');
+insert into invoices (org_id, id, number, plan_id, period_from, period_to, amount, gst, due_on) values (pg_temp.id(100), pg_temp.id(300), 'INV-1', 'basic', '2027-01-01', '2027-01-31', 1000, 180, '2027-01-05');
+insert into gateway_payments (org_id, id, invoice_id, our_ref, amount) values (pg_temp.id(100), pg_temp.id(301), pg_temp.id(300), 'CA1', 1180), (pg_temp.id(100), pg_temp.id(302), pg_temp.id(300), 'CA2', 1180);
+select pg_temp.same('a payment with the wrong amount is not accepted', app.confirm_payment('CA1', 1, 'G1', 'OTS0000', 'UPI'), 'wrong amount') \g /dev/null
+select pg_temp.same('a result for an unknown order is not accepted', app.confirm_payment('nope', 1180, 'G1', 'OTS0000', 'UPI'), 'unknown') \g /dev/null
+select pg_temp.same('the right amount pays the invoice', app.confirm_payment('CA1', 1180, 'G1', 'OTS0000', 'UPI'), 'paid') \g /dev/null
+select pg_temp.same('hearing the same result twice changes nothing', app.confirm_payment('CA1', 1180, 'G1', 'OTS0000', 'UPI'), 'already done') \g /dev/null
+select pg_temp.same('paying the same invoice twice is flagged for a refund', app.confirm_payment('CA2', 1180, 'G2', 'OTS0000', 'UPI'), 'needs a person') \g /dev/null
+select pg_temp.same('paying turns the plan on', (select status || ' ' || to_char(period_ends_at, 'YYYY-MM-DD') from subscriptions), 'active 2027-02-01') \g /dev/null
+select pg_temp.fails('billing can''t read patients', 'select * from patients', '42501') \g /dev/null
+set role clinic_api;
+select pg_temp.fails('a clinic can''t mark its own invoice paid', 'select app.confirm_payment(''CA2'', 1180, ''x'', ''x'', ''x'')', '42501') \g /dev/null
+select set_config('app.org_id', pg_temp.id(200)::text, false) \g /dev/null
+select pg_temp.same('a clinic can''t see another clinic''s invoices', (select count(*) from invoices), 0::bigint) \g /dev/null

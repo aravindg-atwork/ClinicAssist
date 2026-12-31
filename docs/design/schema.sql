@@ -34,8 +34,37 @@ create table orgs (
 create table subscriptions (
   org_id uuid primary key references orgs, plan_id text not null references plans,
   status text not null check (status in ('trial','active','past_due','cancelled')),
-  period_ends_at timestamptz not null, provider_ref text unique, updated_at timestamptz not null default now()
+  period_ends_at timestamptz not null, updated_at timestamptz not null default now()
 );
+
+-- What a clinic owes us for its plan. Amounts are fixed when the invoice is made, so a later price change can't alter it.
+create table invoices (
+  org_id uuid not null references orgs, id uuid not null, number text not null unique, plan_id text not null references plans, period_from date not null, period_to date not null check (period_to > period_from),
+  amount numeric(12,2) not null check (amount >= 0), gst numeric(12,2) not null default 0 check (gst >= 0), total numeric(12,2) generated always as (amount + gst) stored,
+  due_on date not null, paid_at timestamptz, cancelled_at timestamptz, created_at timestamptz not null default now(), primary key (org_id, id), check (paid_at is null or cancelled_at is null)
+);
+-- Each try at paying an invoice through the NTT DATA (atom) gateway. Our reference goes out with the order and comes back with the result.
+create table gateway_payments (
+  org_id uuid not null, id uuid not null, invoice_id uuid not null, our_ref text not null unique, amount numeric(12,2) not null check (amount > 0),
+  status text not null default 'started' check (status in ('started','paid','failed','refunded')), gateway_ref text unique, status_code text, method text, checked_at timestamptz, created_at timestamptz not null default now(),
+  primary key (org_id, id), foreign key (org_id, invoice_id) references invoices, check (status in ('started','failed') or gateway_ref is not null)
+);
+create unique index gateway_payments_once on gateway_payments (org_id, invoice_id) where status = 'paid';
+create index on gateway_payments (created_at) where status = 'started';
+-- The only way an invoice becomes paid. The amount must match, and hearing the same result twice changes nothing.
+create function app.confirm_payment(ref text, paid numeric, gw_ref text, code text, how text) returns text language plpgsql as $$
+declare g gateway_payments; i invoices; begin
+  select * into g from gateway_payments where our_ref = ref for update;
+  if not found then return 'unknown'; end if;
+  if g.status in ('paid','refunded') then return case when g.gateway_ref = gw_ref then 'already done' else 'needs a person' end; end if;
+  if paid is distinct from g.amount then return 'wrong amount'; end if;
+  select * into i from invoices where org_id = g.org_id and id = g.invoice_id for update;
+  if i.paid_at is not null or i.cancelled_at is not null then return 'needs a person'; end if; -- paid twice, or paid after cancelling: refund by hand
+  update gateway_payments set status = 'paid', gateway_ref = gw_ref, status_code = code, method = how, checked_at = now() where org_id = g.org_id and id = g.id;
+  update invoices set paid_at = now() where org_id = i.org_id and id = i.id;
+  update subscriptions set status = 'active', plan_id = i.plan_id, period_ends_at = greatest(period_ends_at, (i.period_to + 1)::timestamptz), updated_at = now() where org_id = i.org_id;
+  return 'paid';
+end $$;
 
 -- ---------- clinic structure ----------
 create table branches (
@@ -184,5 +213,18 @@ grant usage on schema public, app to clinic_api;
 grant select, insert, update on all tables in schema public to clinic_api;
 grant delete on visit_charges, prescriptions, member_branches, files, sessions, requests_seen to clinic_api;
 revoke update on payments, stock_moves, audit_log, changes from clinic_api;
-revoke insert, update on plans, subscriptions from clinic_api;
+revoke insert, update on plans, subscriptions, invoices, gateway_payments from clinic_api;
+revoke execute on function app.confirm_payment from public;
 grant execute on all functions in schema app to clinic_api;
+revoke execute on function app.confirm_payment from clinic_api;
+
+-- Our own billing code signs in separately. It can handle every clinic's plan, and can't read any patient.
+do $$ begin if not exists (select 1 from pg_roles where rolname = 'clinic_billing') then create role clinic_billing nologin nosuperuser nobypassrls; end if; end $$;
+grant usage on schema public, app to clinic_billing;
+grant select on plans, orgs to clinic_billing;
+grant select, insert, update on subscriptions, invoices, gateway_payments to clinic_billing;
+grant execute on function app.confirm_payment, app.org, app.usr to clinic_billing;
+create policy billing on orgs for select to clinic_billing using (true);
+create policy billing on subscriptions to clinic_billing using (true) with check (true);
+create policy billing on invoices to clinic_billing using (true) with check (true);
+create policy billing on gateway_payments to clinic_billing using (true) with check (true);
